@@ -86,7 +86,7 @@ def post(embed):
     body = json.dumps({"embeds": [embed], "allowed_mentions": {"parse": []}}).encode()
     request = urllib.request.Request(
         WEBHOOK, body,
-        {"Content-Type": "application/json", "User-Agent": "BelladonnaNotifier (honeypot, 1.0)"},
+        {"Content-Type": "application/json", "User-Agent": "BelladonnaHerbal"},
     )
     for attempt in range(6):
         try:

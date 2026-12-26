@@ -2,7 +2,7 @@ FROM python:3.13-slim
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
-COPY collector.py .
+COPY gatherer.py .
 USER 999:999
 ENV PYTHONDONTWRITEBYTECODE=1
-CMD ["python", "collector.py"]
+CMD ["python", "gatherer.py"]
