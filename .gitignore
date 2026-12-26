@@ -1,4 +1,5 @@
 .env
+bait/
 data/
 etc/
 geoip/
