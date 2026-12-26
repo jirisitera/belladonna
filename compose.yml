@@ -1,0 +1,131 @@
+name: belladonna
+services:
+  belladonna:
+    container_name: belladonna
+    image: cowrie/cowrie
+    environment:
+      COWRIE_TELNET_ENABLED: yes
+      COWRIE_HONEYPOT_HOSTNAME: web-01
+    restart: unless-stopped
+    volumes:
+      - ./data:/cowrie/cowrie-git/var
+      - ./etc:/cowrie/cowrie-git/etc:ro
+    networks:
+      - belladonna
+    mem_limit: 512m
+    ports:
+      - 22:2222
+      - 23:2223
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+  backend:
+    container_name: belladonna-backend
+    image: postgres:19
+    environment:
+      POSTGRES_USER: honeypot
+      POSTGRES_DB: honeypot
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set in .env}
+      GRAFANA_DB_PASSWORD: ${GRAFANA_DB_PASSWORD:?set in .env}
+    restart: unless-stopped
+    volumes:
+      - ./backend/data:/var/lib/postgresql
+      - ./backend:/docker-entrypoint-initdb.d:ro
+    networks:
+      - backend
+    mem_limit: 512m
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -h 127.0.0.1 -U honeypot -d honeypot"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  collector:
+    container_name: belladonna-collector
+    build: ./collector
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      PGHOST: backend
+      PGUSER: honeypot
+      PGDATABASE: honeypot
+      PGPASSWORD: ${DB_PASSWORD:?set in .env}
+    restart: unless-stopped
+    volumes:
+      - ./data/log/cowrie:/logs:ro
+      - ./backend/geoip:/geoip:ro
+    networks:
+      - backend
+    mem_limit: 256m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+  frontend:
+    container_name: belladonna-frontend
+    image: grafana/grafana
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?set in .env}
+      GF_USERS_ALLOW_SIGN_UP: false
+      GF_ANALYTICS_REPORTING_ENABLED: false
+      GRAFANA_DB_PASSWORD: ${GRAFANA_DB_PASSWORD:?set in .env}
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /dashboards/belladonna.json
+    restart: unless-stopped
+    volumes:
+      - ./frontend/data:/var/lib/grafana
+      - ./frontend/provisioning:/etc/grafana/provisioning:ro
+      - ./frontend/dashboards:/dashboards:ro
+    networks:
+      backend:
+      frontend:
+      mercury:
+        ipv4_address: 172.31.50.10
+    mem_limit: 512m
+    ports:
+      - 127.0.0.1:3000:3000
+  notifier:
+    container_name: belladonna-notifier
+    build: ./notifier
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      PGHOST: backend
+      PGUSER: grafana
+      PGDATABASE: honeypot
+      PGPASSWORD: ${GRAFANA_DB_PASSWORD:?set in .env}
+      DISCORD_WEBHOOK_URL: ${DISCORD_WEBHOOK_URL:?set in .env}
+      DASHBOARD_URL: http://172.31.50.10:3000
+      MIN_SEVERITY: Low
+      SUMMARY_MINUTES: 60
+    restart: unless-stopped
+    networks:
+      - backend
+      - notifier
+    mem_limit: 128m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+networks:
+  belladonna:
+    name: belladonna
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+  backend:
+    name: belladonna-backend
+    internal: true
+  frontend:
+    name: belladonna-frontend
+  mercury:
+    name: mercury
+    external: true
+  notifier:
+    name: belladonna-notifier
