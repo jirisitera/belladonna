@@ -44,6 +44,7 @@ services:
     container_name: gatherer
     build: ./gatherer
     image: gatherer
+    pull_policy: build
     depends_on:
       nightshade:
         condition: service_healthy
@@ -92,6 +93,7 @@ services:
     container_name: herbal
     build: ./herbal
     image: herbal
+    pull_policy: build
     depends_on:
       nightshade:
         condition: service_healthy
