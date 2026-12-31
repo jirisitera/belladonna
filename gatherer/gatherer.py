@@ -13,12 +13,83 @@ GEOIP_FILE = Path(os.environ.get("GEOIP_FILE", "/geoip/city.mmdb"))
 ASN_FILE = Path(os.environ.get("ASN_FILE", "/geoip/asn.mmdb"))
 POLL_SECONDS = float(os.environ.get("POLL_SECONDS", "2"))
 BATCH_LINES = 1000
+KEEP_EVENTS = "7 days"
+KEEP_RARE_TEXTS = "30 days"
+CLEANUP_SECONDS = 24 * 60 * 60
 WEBSITE_PASSWORD = os.environ.get("FOXGLOVE_DB_PASSWORD")
 
 INSERT = """
 INSERT INTO events (ts, eventid, session, src_ip, username, password, input,
                     url, shasum, country_code, country, city, lat, lon, asn, as_org, raw)
 VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+"""
+
+CREATE_SUMMARY = """
+CREATE TABLE sources (
+    src_ip       inet PRIMARY KEY,
+    country_code text,
+    country      text,
+    lat          double precision,
+    lon          double precision,
+    asn          bigint,
+    as_org       text,
+    connections  bigint NOT NULL,
+    logins       bigint NOT NULL,
+    shells       bigint NOT NULL,
+    commands     bigint NOT NULL,
+    first_seen   timestamptz NOT NULL
+);
+CREATE TABLE texts (
+    kind      text NOT NULL,
+    hash      bytea NOT NULL,
+    src_ip    inet NOT NULL,
+    label     text NOT NULL,
+    count     bigint NOT NULL,
+    last_seen timestamptz NOT NULL,
+    PRIMARY KEY (kind, hash, src_ip)
+);
+"""
+
+ADD_SOURCES = """
+INSERT INTO sources AS old
+SELECT new.src_ip, e.country_code, e.country, e.lat, e.lon, e.asn, e.as_org,
+       new.connections, new.logins, new.shells, new.commands, new.first_seen
+FROM (
+    SELECT src_ip, max(id) AS last_id, min(ts) AS first_seen,
+           count(*) FILTER (WHERE eventid = 'cowrie.session.connect') AS connections,
+           count(*) FILTER (WHERE eventid IN ('cowrie.login.success', 'cowrie.login.failed')) AS logins,
+           count(*) FILTER (WHERE eventid = 'cowrie.login.success') AS shells,
+           count(*) FILTER (WHERE eventid = 'cowrie.command.input') AS commands
+    FROM events WHERE id > %s AND src_ip IS NOT NULL GROUP BY src_ip
+) new JOIN events e ON e.id = new.last_id
+ON CONFLICT (src_ip) DO UPDATE SET
+    country_code = coalesce(excluded.country_code, old.country_code),
+    country = coalesce(excluded.country, old.country),
+    lat = coalesce(excluded.lat, old.lat),
+    lon = coalesce(excluded.lon, old.lon),
+    asn = coalesce(excluded.asn, old.asn),
+    as_org = coalesce(excluded.as_org, old.as_org),
+    connections = old.connections + excluded.connections,
+    logins = old.logins + excluded.logins,
+    shells = old.shells + excluded.shells,
+    commands = old.commands + excluded.commands,
+    first_seen = least(old.first_seen, excluded.first_seen)
+"""
+
+# commands can be too long for an index, so the key uses their hash
+ADD_TEXTS = """
+INSERT INTO texts AS old
+SELECT kind, sha256(convert_to(label, 'UTF8')), src_ip, label, count(*), max(ts)
+FROM events CROSS JOIN LATERAL (VALUES
+    ('username', username, eventid IN ('cowrie.login.success', 'cowrie.login.failed')),
+    ('password', password, eventid IN ('cowrie.login.success', 'cowrie.login.failed')),
+    ('command', input, eventid = 'cowrie.command.input')
+) AS found (kind, label, counts)
+WHERE id > %s AND src_ip IS NOT NULL AND counts AND label <> ''
+GROUP BY kind, label, src_ip
+ON CONFLICT (kind, hash, src_ip) DO UPDATE SET
+    count = old.count + excluded.count,
+    last_seen = greatest(old.last_seen, excluded.last_seen)
 """
 
 
@@ -86,6 +157,33 @@ def prepare(conn, asn_db):
         print(f"added networks to older events from {filled} IPs", flush=True)
 
 
+def summarize(conn, last_id):
+    conn.execute(ADD_SOURCES, (last_id,))
+    conn.execute(ADD_TEXTS, (last_id,))
+
+
+def create_summary(conn):
+    if conn.execute("SELECT to_regclass('sources')").fetchone()[0]:
+        return
+    # one transaction, since a summary without the older events would never get them back
+    with conn.transaction():
+        conn.execute(CREATE_SUMMARY)
+        summarize(conn, 0)
+    conn.commit()
+    print("summarized all stored events", flush=True)
+
+
+def clean_up(conn):
+    events = conn.execute("DELETE FROM events WHERE ts < now() - %s::interval", (KEEP_EVENTS,)).rowcount
+    # the website only shows texts used by several IPs
+    texts = conn.execute(
+        "DELETE FROM texts t WHERE last_seen < now() - %s::interval AND NOT EXISTS ("
+        "SELECT 1 FROM texts o WHERE o.kind = t.kind AND o.hash = t.hash AND o.src_ip <> t.src_ip)",
+        (KEEP_RARE_TEXTS,)).rowcount
+    conn.commit()
+    print(f"cleaned up {events} old events and {texts} rare texts", flush=True)
+
+
 def allow_website(conn):
     if not WEBSITE_PASSWORD:
         return
@@ -93,8 +191,11 @@ def allow_website(conn):
     conn.execute(sql.SQL("{} ROLE foxglove LOGIN PASSWORD {}").format(
         sql.SQL("ALTER" if exists else "CREATE"), sql.Literal(WEBSITE_PASSWORD)))
     conn.execute("ALTER ROLE foxglove SET statement_timeout = '15s'")
-    conn.execute("GRANT SELECT (id, ts, eventid, session, src_ip, username, password, input, "
-                 "country_code, country, lat, lon, asn, as_org) ON events TO foxglove")
+    conn.execute("REVOKE ALL ON events, sources, texts FROM foxglove")
+    conn.execute("GRANT SELECT (id, ts, eventid, country_code, country, lat, lon) ON events TO foxglove")
+    conn.execute("GRANT SELECT (country_code, country, lat, lon, asn, as_org, connections, logins, "
+                 "shells, commands, first_seen) ON sources TO foxglove")
+    conn.execute("GRANT SELECT (kind, hash, label, count) ON texts TO foxglove")
     conn.commit()
 
 
@@ -137,6 +238,7 @@ def read_file(conn, path, geo, asn_db):
                 rows.append(row)
 
     if count:
+        last_id = conn.execute("SELECT coalesce(max(id), 0) FROM events").fetchone()[0]
         with conn.cursor() as cur:
             for row in rows:
                 try:
@@ -144,6 +246,7 @@ def read_file(conn, path, geo, asn_db):
                         cur.execute(INSERT, row)
                 except psycopg.DataError as exc:
                     print(f"skipped a bad event: {exc}", flush=True)
+            summarize(conn, last_id)
             cur.execute(
                 "INSERT INTO log_positions (inode, position) VALUES (%s, %s) "
                 "ON CONFLICT (inode) DO UPDATE SET position = EXCLUDED.position",
@@ -190,8 +293,13 @@ def main():
             with psycopg.connect() as conn:
                 print("connected to database", flush=True)
                 prepare(conn, asn_db)
+                create_summary(conn)
                 allow_website(conn)
+                next_cleanup = 0
                 while True:
+                    if time.monotonic() >= next_cleanup:
+                        clean_up(conn)
+                        next_cleanup = time.monotonic() + CLEANUP_SECONDS
                     if run_once(conn, geo, asn_db) == 0:
                         time.sleep(POLL_SECONDS)
         except psycopg.OperationalError as exc:

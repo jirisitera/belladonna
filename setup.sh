@@ -14,8 +14,6 @@ touch .env
 
 [ -z "$(tail -c 1 .env)" ] || echo >> .env
 add DB_PASSWORD "$(openssl rand -hex 24)"
-add GRAFANA_DB_PASSWORD "$(openssl rand -hex 24)"
-add GRAFANA_ADMIN_PASSWORD "$(openssl rand -hex 12)"
 add FOXGLOVE_DB_PASSWORD "$(openssl rand -hex 24)"
 add CLOUDFLARE_TUNNEL_TOKEN ""
 

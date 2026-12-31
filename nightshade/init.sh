@@ -1,5 +1,5 @@
 #!/bin/sh
-psql -v ON_ERROR_STOP=1 -v grafana_pw="$GRAFANA_DB_PASSWORD" -U "$POSTGRES_USER" -d "$POSTGRES_DB" <<'SQL'
+psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" <<'SQL'
 CREATE TABLE events (
     id           bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     ts           timestamptz NOT NULL,
@@ -27,7 +27,4 @@ CREATE TABLE log_positions (
     inode    bigint PRIMARY KEY,
     position bigint NOT NULL
 );
-
-CREATE ROLE grafana LOGIN PASSWORD :'grafana_pw';
-GRANT SELECT ON events TO grafana;
 SQL
