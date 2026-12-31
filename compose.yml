@@ -1,4 +1,9 @@
 name: belladonna
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
 services:
   belladonna:
     container_name: belladonna
@@ -7,6 +12,7 @@ services:
       COWRIE_TELNET_ENABLED: yes
       COWRIE_HONEYPOT_HOSTNAME: web-01
     restart: unless-stopped
+    logging: *logging
     volumes:
       - ./data:/cowrie/cowrie-git/var
       - ./etc:/cowrie/cowrie-git/etc:ro
@@ -28,6 +34,7 @@ services:
       POSTGRES_DB: honeypot
       POSTGRES_PASSWORD: ${DB_PASSWORD:?set in .env}
     restart: unless-stopped
+    logging: *logging
     volumes:
       - ./nightshade/data:/var/lib/postgresql
       - ./nightshade:/docker-entrypoint-initdb.d:ro
@@ -54,6 +61,7 @@ services:
       PGPASSWORD: ${DB_PASSWORD:?set in .env}
       FOXGLOVE_DB_PASSWORD: ${FOXGLOVE_DB_PASSWORD:?set in .env}
     restart: unless-stopped
+    logging: *logging
     volumes:
       - ./data/log/cowrie:/logs:ro
       - ./nightshade/geoip:/geoip:ro
@@ -80,6 +88,7 @@ services:
       PGDATABASE: honeypot
       PGPASSWORD: ${FOXGLOVE_DB_PASSWORD:?set in .env}
     restart: unless-stopped
+    logging: *logging
     networks:
       - nightshade
       - foxglove
@@ -99,6 +108,7 @@ services:
     environment:
       TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?set in .env}
     restart: unless-stopped
+    logging: *logging
     networks:
       - foxglove
       - ivy
