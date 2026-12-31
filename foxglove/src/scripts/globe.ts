@@ -39,6 +39,8 @@ const SPIN_SLOWDOWN = 300;
 const MAX_SPIN_SPEED = 20;
 
 const DEGREES_PER_SPEED = 6;
+const DRAG_THRESHOLD = 6;
+const MAX_LATITUDE = 80;
 const DOT_SIZE = 2;
 
 const COLORS = {
@@ -47,6 +49,20 @@ const COLORS = {
   warm: [214, 200, 172],
 };
 const rgba = (color: number[], alpha: number) => `rgba(${color.join(",")},${alpha})`;
+
+function isInside({ geometry }: CountryShape, lat: number, lon: number) {
+  let inside = false;
+  for (const ring of geometry.coordinates.flat()) {
+    for (let i = 1; i < ring.length; i++) {
+      const [lonA, latA] = ring[i - 1];
+      const [lonB, latB] = ring[i];
+      if (latA > lat !== latB > lat && lon < lonA + ((lat - latA) / (latB - latA)) * (lonB - lonA)) {
+        inside = !inside;
+      }
+    }
+  }
+  return inside;
+}
 
 export async function createGlobe(
   container: HTMLElement,
@@ -115,10 +131,15 @@ export async function createGlobe(
   const getTurn = (from: number, to: number) => ((((to - from) % 360) + 540) % 360) - 180;
   const getOffset = () => getTurn(TARGET.lon, globe.pointOfView().lng);
   let swaying = true;
+  let dragging = false;
   let recentTurns: { time: number; lng: number }[] = [];
-  controls.addEventListener("change", () => {
-    const now = performance.now();
+  function trackTurn(now: number) {
     recentTurns = [...recentTurns.filter(({ time }) => now - time < 100), { time: now, lng: globe.pointOfView().lng }];
+  }
+  controls.addEventListener("change", () => {
+    if (!dragging) {
+      trackTurn(performance.now());
+    }
     const offset = getOffset();
     if (swaying && Math.abs(offset) > SWAY_DEGREES) {
       controls.autoRotateSpeed = Math.sign(offset) * SWAY_SPEED;
@@ -157,20 +178,20 @@ export async function createGlobe(
     swaying = false;
     controls.autoRotate = false;
   }
-  function release() {
+  function release(time: number) {
     window.clearTimeout(recenterTimer);
     cancelAnimationFrame(spinFrame);
     if (reducedMotion.matches) {
       recenterTimer = window.setTimeout(recenter, RECENTER_DELAY);
     } else {
-      spin();
+      spin(time);
     }
   }
-  function spin() {
+  function spin(released: number) {
     const start = performance.now();
-    const [first] = recentTurns.filter(({ time }) => start - time < 100);
+    const [first] = recentTurns.filter(({ time }) => released - time < 100);
     const turned = first ? getTurn(first.lng, globe.pointOfView().lng) : 0;
-    const seconds = first ? Math.max(0.02, (start - first.time) / 1000) : 1;
+    const seconds = first ? Math.max(0.02, (released - first.time) / 1000) : 1;
 
     const thrown = -turned / seconds / DEGREES_PER_SPEED;
     const direction = Math.sign(thrown) || Math.sign(controls.autoRotateSpeed);
@@ -186,8 +207,12 @@ export async function createGlobe(
     step();
     controls.autoRotate = true;
   }
-  controls.addEventListener("start", hold);
-  controls.addEventListener("end", release);
+  // touch has its own gestures below, so these only fire for the mouse
+  controls.addEventListener("start", () => {
+    controls.enableDamping = true;
+    hold();
+  });
+  controls.addEventListener("end", () => release(performance.now()));
 
   function updateZoom() {
     const { x, y, height } = layout;
@@ -200,9 +225,9 @@ export async function createGlobe(
     onZoom(nextZoom < MAX_ZOOM - 0.01, nextZoom > 1.01);
   }
 
-  function zoomTo(value: number, smooth: boolean) {
+  function zoomTo(value: number) {
     hold();
-    release();
+    release(performance.now());
     cancelAnimationFrame(zoomFrame);
     nextZoom = Math.min(MAX_ZOOM, Math.max(1, value));
     let last = performance.now();
@@ -210,7 +235,7 @@ export async function createGlobe(
       const now = performance.now();
       zoom += (nextZoom - zoom) * (1 - Math.exp((last - now) / 90));
       last = now;
-      if (!smooth || reducedMotion.matches || Math.abs(nextZoom - zoom) < 0.002) {
+      if (reducedMotion.matches || Math.abs(nextZoom - zoom) < 0.002) {
         zoom = nextZoom;
       } else {
         zoomFrame = requestAnimationFrame(step);
@@ -225,39 +250,123 @@ export async function createGlobe(
     (event) => {
       if (event.ctrlKey) {
         event.preventDefault();
-        zoomTo(nextZoom * ZOOM_STEP ** (-Math.max(-20, Math.min(20, event.deltaY)) / 20), true);
+        zoomTo(nextZoom * ZOOM_STEP ** (-Math.max(-20, Math.min(20, event.deltaY)) / 20));
       }
     },
     { passive: false }
   );
 
-  let pinch: {
-    distance: number;
-    zoom: number;
-  } | null = null;
-  const getDistance = ([a, b]: TouchList) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
-  container.addEventListener(
-    "touchstart",
-    (event) => {
-      if (event.touches.length === 2) {
-        event.preventDefault();
-        pinch = { distance: getDistance(event.touches), zoom };
+  const touches = new Map<number, { x: number; y: number }>();
+  let touchStart = { x: 0, y: 0 };
+  let lastTouch = { x: 0, y: 0, spread: 0 };
+  let tapTimer = 0;
+  function measureTouches() {
+    const points = [...touches.values()];
+    const x = points.reduce((sum, point) => sum + point.x, 0) / points.length;
+    const y = points.reduce((sum, point) => sum + point.y, 0) / points.length;
+    const spread = points.reduce((sum, point) => sum + Math.hypot(point.x - x, point.y - y), 0) / points.length;
+    return { x, y, spread };
+  }
+  function grab(time: number) {
+    hold();
+    // drop the leftover momentum, so that the globe sticks to the finger
+    const view = globe.pointOfView();
+    controls.enableDamping = false;
+    controls.update();
+    globe.pointOfView(view);
+    recentTurns = [];
+    trackTurn(time);
+  }
+  function drag(time: number) {
+    const touch = measureTouches();
+    const { lat, lng } = globe.pointOfView();
+    const degreesPerPixel = 180 / Math.PI / (layout.radius * zoom);
+    const stretch = Math.max(0.5, Math.cos((lat * Math.PI) / 180));
+    globe.pointOfView({
+      lat: Math.max(-MAX_LATITUDE, Math.min(MAX_LATITUDE, lat + (touch.y - lastTouch.y) * degreesPerPixel)),
+      lng: lng - ((touch.x - lastTouch.x) * degreesPerPixel) / stretch,
+    });
+    trackTurn(time);
+    if (touch.spread && lastTouch.spread) {
+      cancelAnimationFrame(zoomFrame);
+      zoom = nextZoom = Math.min(MAX_ZOOM, Math.max(1, (zoom * touch.spread) / lastTouch.spread));
+      updateZoom();
+    }
+    lastTouch = touch;
+  }
+  function tap(x: number, y: number, time: number) {
+    const { left, top } = container.getBoundingClientRect();
+    // has to happen before grabbing, which moves the camera
+    const spot = globe.toGlobeCoords(x - left, y - top);
+    grab(time);
+    recenterTimer = window.setTimeout(recenter, RECENTER_DELAY);
+    const shape = spot && shapes.find((shape) => isInside(shape, spot.lat, spot.lng));
+    pointer = { x, y };
+    hover(shape?.code ?? null);
+    tapTimer = window.setTimeout(() => hover(null), RECENTER_DELAY);
+  }
+  function onTouch(event: PointerEvent) {
+    if (event.pointerType !== "touch") {
+      return;
+    }
+    // keeps the gesture away from the controls and the hover detection of globe.gl
+    event.stopPropagation();
+    // the time of the touch itself, as slow phones handle it late
+    const { pointerId, clientX: x, clientY: y, timeStamp: time } = event;
+    if (event.type === "pointerdown") {
+      window.clearTimeout(tapTimer);
+      hover(null);
+      touches.set(pointerId, { x, y });
+      if (touches.size === 1) {
+        touchStart = { x, y };
+      } else if (!dragging) {
+        dragging = true;
+        grab(time);
       }
-    },
-    { passive: false }
-  );
-  container.addEventListener(
-    "touchmove",
-    (event) => {
-      if (pinch && event.touches.length === 2) {
-        event.preventDefault();
-        zoomTo((pinch.zoom * getDistance(event.touches)) / pinch.distance, false);
+      lastTouch = measureTouches();
+    } else if (!touches.has(pointerId)) {
+      return;
+    } else if (event.type === "pointermove") {
+      touches.set(pointerId, { x, y });
+      if (dragging) {
+        drag(time);
+        return;
       }
-    },
-    { passive: false }
-  );
-  for (const type of ["touchend", "touchcancel"]) {
-    container.addEventListener(type, () => (pinch = null));
+      // vertical swipes are left to the browser, which scrolls the page and cancels the touch
+      const across = Math.abs(x - touchStart.x);
+      if (across > DRAG_THRESHOLD && across > Math.abs(y - touchStart.y)) {
+        dragging = true;
+        grab(time);
+        lastTouch = measureTouches();
+      }
+    } else {
+      touches.delete(pointerId);
+      if (touches.size) {
+        // carry on with the remaining fingers without a jump
+        lastTouch = measureTouches();
+        recentTurns = [];
+      } else if (dragging) {
+        dragging = false;
+        release(time);
+      } else if (event.type === "pointerup" && Math.hypot(x - touchStart.x, y - touchStart.y) <= DRAG_THRESHOLD) {
+        tap(x, y, time);
+      }
+    }
+  }
+  for (const type of ["pointerdown", "pointermove", "pointerup", "pointercancel"] as const) {
+    container.addEventListener(type, onTouch, { capture: true });
+  }
+  // stops the browser from scrolling or zooming the page in the middle of a gesture
+  for (const type of ["touchstart", "touchmove"] as const) {
+    container.addEventListener(
+      type,
+      (event) => {
+        if (event.cancelable && (dragging || event.touches.length > 1)) {
+          event.preventDefault();
+        }
+      },
+      { passive: false }
+    );
   }
 
   function updateColors() {
@@ -319,7 +428,12 @@ export async function createGlobe(
     onHover(code, pointer.x, pointer.y);
   }
   globe.onPolygonHover((shape) => hover((shape as CountryShape | null)?.code ?? null));
-  container.addEventListener("pointerleave", () => hover(null));
+  container.addEventListener("pointerleave", (event) => {
+    // lifting a finger also counts as leaving
+    if (event.pointerType !== "touch") {
+      hover(null);
+    }
+  });
 
   reducedMotion.addEventListener("change", updateMotion);
   new IntersectionObserver(([entry]) => {
@@ -367,10 +481,10 @@ export async function createGlobe(
       }
     },
     zoomIn() {
-      zoomTo(nextZoom * ZOOM_STEP, true);
+      zoomTo(nextZoom * ZOOM_STEP);
     },
     zoomOut() {
-      zoomTo(nextZoom / ZOOM_STEP, true);
+      zoomTo(nextZoom / ZOOM_STEP);
     },
     launch(lat: number, lon: number, live: boolean) {
       if (!visible || document.hidden || reducedMotion.matches || arcs.length >= MAX_ARCS) {
