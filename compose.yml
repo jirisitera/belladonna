@@ -36,7 +36,7 @@ services:
       - nightshade
     mem_limit: 512m
     healthcheck:
-      test: [CMD-SHELL, "pg_isready -h 127.0.0.1 -U honeypot -d honeypot"]
+      test: [ CMD-SHELL, "pg_isready -h 127.0.0.1 -U honeypot -d honeypot" ]
       interval: 5s
       timeout: 3s
       retries: 20
