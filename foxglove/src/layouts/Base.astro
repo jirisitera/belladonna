@@ -17,7 +17,7 @@ const description = "A real-time SSH honeypot data showcase.";
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>{title}</title>
-    <Font cssVariable="--font-space-grotesk" preload />
+    <Font cssVariable="--font-space-grotesk" preload={[{ subset: "latin" }]} />
     <meta name="generator" content={Astro.generator} />
     <meta name="color-scheme" content="dark" />
     <meta name="description" content={description} />
