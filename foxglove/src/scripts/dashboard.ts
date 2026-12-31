@@ -4,7 +4,6 @@ import type { Globe } from "./globe";
 const LIVE_INTERVAL = 4000;
 const STATS_INTERVAL = 60_000;
 const REPLAY_INTERVAL = 300;
-const ZOOM_STEP = 1.25;
 const COUNT_MILLISECONDS = 1600;
 const FEED_LENGTH = 9;
 const COUNTRIES_LENGTH = 9;
@@ -16,6 +15,7 @@ const ACTIONS: Record<EventKind, string> = {
   download: "downloaded a file",
 };
 const numbers = new Intl.NumberFormat("en");
+const months = new Intl.DateTimeFormat("en", { month: "long", year: "numeric" });
 
 function find(id: string) {
   const element = document.getElementById(id);
@@ -175,6 +175,9 @@ async function updateStats() {
       element.textContent = numbers.format(value);
     }
   }
+  if (stats.since) {
+    find("since").textContent = months.format(new Date(stats.since));
+  }
   totals = stats.totals;
   countTotals();
   counts.clear();
@@ -275,8 +278,8 @@ import("./globe")
       origins
     );
     window.setInterval(replay, REPLAY_INTERVAL);
-    find("zoom-in").addEventListener("click", () => globe?.zoomBy(ZOOM_STEP));
-    find("zoom-out").addEventListener("click", () => globe?.zoomBy(1 / ZOOM_STEP));
+    find("zoom-in").addEventListener("click", () => globe?.zoomIn());
+    find("zoom-out").addEventListener("click", () => globe?.zoomOut());
     find("zoom").hidden = false;
   })
   .catch((error: unknown) => {

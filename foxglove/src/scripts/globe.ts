@@ -24,12 +24,13 @@ const MAX_ARCS = 60;
 const STILL_ARCS = 40;
 const CAMERA = { lat: 38, lng: TARGET.lon };
 
-const RECENTER_DELAY = 2000;
-const RECENTER_MILLISECONDS = 1000;
+const RECENTER_DELAY = 4000;
+const RECENTER_MILLISECONDS = 2000;
 // leaves space for arcs around the globe
 const GLOBE_SIZE = 0.82;
 
 const MAX_ZOOM = 2.0;
+const ZOOM_STEP = MAX_ZOOM ** (1 / 3);
 const HAZE_HEIGHT = 240;
 
 const SWAY_DEGREES = 25;
@@ -195,7 +196,8 @@ export async function createGlobe(
     const fov = (globe.camera() as PerspectiveCamera).fov * (Math.PI / 180);
     const angle = Math.atan((radius / (height / 2)) * Math.tan(fov / 2));
     globe.pointOfView({ altitude: 1 / Math.sin(angle) - 1 });
-    onZoom(nextZoom < MAX_ZOOM, nextZoom > 1);
+    // the steps don't add up exactly because of rounding
+    onZoom(nextZoom < MAX_ZOOM - 0.01, nextZoom > 1.01);
   }
 
   function zoomTo(value: number, smooth: boolean) {
@@ -223,7 +225,7 @@ export async function createGlobe(
     (event) => {
       if (event.ctrlKey) {
         event.preventDefault();
-        zoomTo(nextZoom * Math.exp(-Math.max(-20, Math.min(20, event.deltaY)) * 0.01), true);
+        zoomTo(nextZoom * ZOOM_STEP ** (-Math.max(-20, Math.min(20, event.deltaY)) / 20), true);
       }
     },
     { passive: false }
@@ -364,8 +366,11 @@ export async function createGlobe(
         updateMotion();
       }
     },
-    zoomBy(factor: number) {
-      zoomTo(nextZoom * factor, true);
+    zoomIn() {
+      zoomTo(nextZoom * ZOOM_STEP, true);
+    },
+    zoomOut() {
+      zoomTo(nextZoom / ZOOM_STEP, true);
     },
     launch(lat: number, lon: number, live: boolean) {
       if (!visible || document.hidden || reducedMotion.matches || arcs.length >= MAX_ARCS) {

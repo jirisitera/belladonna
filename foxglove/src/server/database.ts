@@ -28,12 +28,12 @@ async function query<T extends pg.QueryResultRow>(text: string, ...values: unkno
   const { rows } = await pool.query<T>(text, values);
   return rows;
 }
-async function topTexts(column: "username" | "password" | "input", events: string) {
+async function topTexts(kind: "username" | "password" | "command") {
   const rows = await query<Ranked>(
-    `SELECT ${column} AS label, count(*) AS count FROM events
-     WHERE ${RECENT} AND ${events} AND ${column} <> ''
-     GROUP BY 1 HAVING count(DISTINCT src_ip) >= $1
+    `SELECT max(label) AS label, sum(count)::bigint AS count FROM texts
+     WHERE kind = $1 GROUP BY hash HAVING count(*) >= $2
      ORDER BY 2 DESC, 1 LIMIT 100`,
+    kind,
     MIN_SOURCES
   );
 
@@ -51,42 +51,44 @@ async function topTexts(column: "username" | "password" | "input", events: strin
 }
 export async function loadStats(): Promise<Stats> {
   const [totals, hours, countries, origins, networks, usernames, passwords, commands] = await Promise.all([
-    query<Stats["totals"]>(
-      `SELECT count(*) FILTER (WHERE ${CONNECT}) AS connections,
-              count(DISTINCT src_ip) AS sources,
+    query<Stats["totals"] & Pick<Stats, "since">>(
+      `SELECT coalesce(sum(connections), 0)::bigint AS connections,
+              count(*) AS sources,
               count(DISTINCT country_code) AS countries,
-              count(*) FILTER (WHERE eventid IN ('cowrie.login.success', 'cowrie.login.failed')) AS logins,
-              count(DISTINCT session) FILTER (WHERE eventid = 'cowrie.login.success') AS shells,
-              count(*) FILTER (WHERE eventid = 'cowrie.command.input') AS commands
-       FROM events WHERE ${RECENT}`
+              coalesce(sum(logins), 0)::bigint AS logins,
+              coalesce(sum(shells), 0)::bigint AS shells,
+              coalesce(sum(commands), 0)::bigint AS commands,
+              min(first_seen) AS since
+       FROM sources`
     ),
     query<{ age: number; count: number }>(
       `SELECT floor(extract(epoch FROM now() - ts) / 3600)::int AS age, count(*) AS count
        FROM events WHERE ${RECENT} AND ${CONNECT} GROUP BY 1`
     ),
     query<Country>(
-      `SELECT country_code AS code, coalesce(max(country), 'Unknown') AS label, count(*) AS count
-       FROM events WHERE ${RECENT} AND ${CONNECT} GROUP BY 1 ORDER BY 3 DESC, 2`
+      `SELECT country_code AS code, coalesce(max(country), 'Unknown') AS label, sum(connections)::bigint AS count
+       FROM sources WHERE connections > 0 GROUP BY 1 ORDER BY 3 DESC, 2`
     ),
     query<Origin>(
-      `SELECT round(lat)::int AS lat, round(lon)::int AS lon, count(*) AS count
-       FROM events WHERE ${RECENT} AND ${CONNECT} AND lat IS NOT NULL AND lon IS NOT NULL
+      `SELECT round(lat)::int AS lat, round(lon)::int AS lon, sum(connections)::bigint AS count
+       FROM sources WHERE connections > 0 AND lat IS NOT NULL AND lon IS NOT NULL
        GROUP BY 1, 2 ORDER BY 3 DESC LIMIT 300`
     ),
     query<Ranked>(
-      `SELECT coalesce(max(as_org), 'AS' || asn) AS label, count(*) AS count
-       FROM events WHERE ${RECENT} AND ${CONNECT} AND asn IS NOT NULL
+      `SELECT coalesce(max(as_org), 'AS' || asn) AS label, sum(connections)::bigint AS count
+       FROM sources WHERE connections > 0 AND asn IS NOT NULL
        GROUP BY asn ORDER BY 2 DESC, 1 LIMIT ${LIST_LENGTH}`
     ),
-    topTexts("username", "eventid IN ('cowrie.login.success', 'cowrie.login.failed')"),
-    topTexts("password", "eventid IN ('cowrie.login.success', 'cowrie.login.failed')"),
-    topTexts("input", "eventid = 'cowrie.command.input'"),
+    topTexts("username"),
+    topTexts("password"),
+    topTexts("command"),
   ]);
+  const { since, ...counts } = totals[0];
   const perHour = new Array<number>(24).fill(0);
   for (const { age, count } of hours) {
     perHour[23 - Math.min(age, 23)] += count;
   }
-  return { totals: totals[0], hours: perHour, countries, origins, networks, usernames, passwords, commands };
+  return { since, totals: counts, hours: perHour, countries, origins, networks, usernames, passwords, commands };
 }
 export async function loadLive(): Promise<LiveEvent[]> {
   const rows = await query<Omit<LiveEvent, "kind"> & { eventid: string }>(

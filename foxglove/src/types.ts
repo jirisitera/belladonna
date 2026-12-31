@@ -11,6 +11,7 @@ export interface Origin {
   count: number;
 }
 export interface Stats {
+  since: string | null;
   totals: {
     connections: number;
     sources: number;
