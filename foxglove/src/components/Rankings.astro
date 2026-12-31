@@ -1,0 +1,17 @@
+---
+const rankings = [
+  { id: "usernames", title: "Top tried usernames", mono: true },
+  { id: "passwords", title: "Top tried passwords", mono: true },
+  { id: "commands", title: "Top executed commands", mono: true },
+  { id: "networks", title: "Top networks of origin (ISPs)", mono: false },
+];
+---
+
+<section class="grid grid-cols-2 gap-4 max-md:grid-cols-1">
+  {rankings.map(({ id, title, mono }) => (
+    <div class="panel min-w-0 p-7 max-md:p-5">
+      <h2 class="mb-4 text-xl font-semibold tracking-tight">{title}</h2>
+      <ol id={id} class:list={["space-y-0.5 text-sm", mono && "font-mono"]} />
+    </div>
+  ))}
+</section>

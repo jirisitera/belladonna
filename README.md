@@ -2,12 +2,13 @@
 
 A self-hosted SSH honeypot. Uses Cowrie to set up a fake SSH server, with a real-looking shell, and records any commands and other activity.
 
-Also provides a secured Grafana dashboard and Discord webhook to view data, which gets scraped from Cowrie's logs using custom Python scripts.
+> [!CAUTION]
+> Hosting this project on your machine is extremely dangerous. The recommended setup is a throwaway virtual machine with a sufficiently secured network access.
 
 ## Getting started
 
-You'll need **Docker Compose** and **an open, unoccupied SSH port (22)**. Move your real SSH to a higher port, and set up your firewall properly for extra security.
+You'll need **Docker Compose** and **an open, unoccupied SSH port (22)**. Move your real SSH to a higher port, and set up your firewall properly for extra security. (for example, blocking any outbound network access from Docker is a good idea)
 
-Run `setup.sh` to generate random passwords and download free, open-source GeoIP maps. Can be run again to redownload newer versions of those maps. If you want to use a Discord webhook, fill out the `DISCORD_WEBHOOK_URL` variable in the `.env` file.
+Run `setup.sh` to generate random passwords and download free, open-source GeoIP maps. Can be run again to redownload newer versions of those maps.
 
-Finally, run `docker compose up -d` to boot up the entire service. Now, you can access the Grafana dashboard from http://172.31.50.10:3000. Log in with `admin` and the password from `.env`.
+Finally, run `docker compose up -d` to boot up the entire service.

@@ -1,0 +1,51 @@
+---
+import { Font } from "astro:assets";
+import Footer from "../components/Footer.astro";
+import Header from "../components/Header.astro";
+import "../assets/global.css";
+
+interface Props {
+  title: string;
+}
+const { title } = Astro.props;
+const description = "A real-time SSH honeypot data showcase.";
+---
+
+<!doctype html>
+<html lang="en" class="scrollbar-thin scrollbar-gutter-stable scrollbar-thumb-accent/50 bg-background">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>{title}</title>
+    <Font cssVariable="--font-space-grotesk" preload />
+    <meta name="generator" content={Astro.generator} />
+    <meta name="color-scheme" content="dark" />
+    <meta name="description" content={description} />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+  </head>
+  <body>
+    <div class="overflow-x-clip">
+      <div class="relative mx-auto flex min-h-svh w-[calc(100%-2rem)] max-w-280 flex-col pt-8 leading-[1.6] text-foreground max-md:pt-4">
+        <slot name="background" />
+        <Header />
+        <main class="flex flex-1 flex-col">
+          <slot />
+        </main>
+        <Footer />
+      </div>
+    </div>
+    <script>
+      import Lenis from "lenis";
+      new Lenis({
+        autoRaf: true,
+        autoToggle: true,
+        anchors: true,
+        allowNestedScroll: true,
+        naiveDimensions: true,
+        stopInertiaOnNavigate: true,
+      });
+    </script>
+  </body>
+</html>

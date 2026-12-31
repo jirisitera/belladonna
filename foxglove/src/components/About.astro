@@ -1,0 +1,41 @@
+<section class="py-12 px-12 max-md:py-8">
+  <h2 class="text-3xl font-semibold tracking-[-0.04em] sm:text-4xl">How does this work?</h2>
+  <p class="mt-4 text-lg text-foreground-dim max-md:text-base">
+    Belladonna is a honeypot. It waits for someone to try breaking in, and records everything they do.
+  </p>
+  <div>
+    <h3 class="mt-12 text-2xl font-semibold">Just an ordinary server</h3>
+    <p class="mt-2 text-lg text-foreground-dim">
+      From the outside, it looks like a regular Linux server with SSH enabled on port 22. It even allows password authentication, which most
+      SSH servers don't anymore. A perfect target for an attacker.
+    </p>
+  </div>
+  <div>
+    <h3 class="mt-10 text-2xl font-semibold">A little trick up its sleeve</h3>
+    <p class="mt-2 text-lg text-foreground-dim">
+      The problem is, if you let attackers inside with any password, they don't bother attacking. So instead, we only allow certain common
+      passwords, and make it look like a real machine with "valuable" data.
+    </p>
+  </div>
+  <div>
+    <h3 class="mt-10 text-2xl font-semibold">You have no power here</h3>
+    <p class="mt-2 text-lg text-foreground-dim">
+      Even when a bot correctly guesses a common username/password combination, it is only placed into a fake Linux shell, which only
+      pretends to execute commands. That's possible thanks to{" "}
+      <a class="link" href="https://github.com/cowrie/cowrie" target="_blank" rel="noopener noreferrer">
+        Cowrie
+      </a>
+      .
+    </p>
+  </div>
+  <p class="mt-4 text-lg text-foreground-dim max-md:mt-8 max-md:text-base">
+    And that's basically it. Now we just extract the data, sort it, and show it, just like you see here!
+  </p>
+  <p class="mt-10 pb-10 text-lg text-foreground-dim max-md:mt-8 max-md:text-base">
+    By the way, you can{" "}
+    <a class="link" href="https://github.com/jirisitera/belladonna" target="_blank" rel="noopener noreferrer">
+      self-host your own Belladonna
+    </a>
+    ! Although, only do this if you have some understanding of networking and cybersecurity.
+  </p>
+</section>

@@ -1,6 +1,5 @@
 #!/bin/sh
-psql -v ON_ERROR_STOP=1 -v grafana_pw="$GRAFANA_DB_PASSWORD" \
-     -U "$POSTGRES_USER" -d "$POSTGRES_DB" <<'SQL'
+psql -v ON_ERROR_STOP=1 -v grafana_pw="$GRAFANA_DB_PASSWORD" -U "$POSTGRES_USER" -d "$POSTGRES_DB" <<'SQL'
 CREATE TABLE events (
     id           bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     ts           timestamptz NOT NULL,

@@ -1,0 +1,19 @@
+---
+const totals = [
+  { id: "sources", name: "IP addresses recorded" },
+  { id: "logins", name: "login attempts" },
+  { id: "shells", name: "got inside the fake shell" },
+  { id: "commands", name: "commands typed inside" },
+];
+---
+
+<dl id="totals" class="panel grid grid-cols-4 divide-white/10 max-md:grid-cols-2 md:divide-x">
+  {totals.map(({ id, name }) => (
+    <div class="flex flex-col-reverse justify-end p-6 max-md:p-5">
+      <dt class="text-sm text-foreground-dim">{name}</dt>
+      <dd class="text-4xl font-semibold tracking-[-0.04em] tabular-nums max-md:text-3xl" data-count={id}>
+        0
+      </dd>
+    </div>
+  ))}
+</dl>

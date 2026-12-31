@@ -5,6 +5,7 @@ from pathlib import Path
 
 import maxminddb
 import psycopg
+from psycopg import sql
 from psycopg.types.json import Jsonb
 
 LOG_DIR = Path(os.environ.get("LOG_DIR", "/logs"))
@@ -12,6 +13,7 @@ GEOIP_FILE = Path(os.environ.get("GEOIP_FILE", "/geoip/city.mmdb"))
 ASN_FILE = Path(os.environ.get("ASN_FILE", "/geoip/asn.mmdb"))
 POLL_SECONDS = float(os.environ.get("POLL_SECONDS", "2"))
 BATCH_LINES = 1000
+WEBSITE_PASSWORD = os.environ.get("FOXGLOVE_DB_PASSWORD")
 
 INSERT = """
 INSERT INTO events (ts, eventid, session, src_ip, username, password, input,
@@ -21,7 +23,6 @@ VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
 
 
 def clean(value):
-    """Attackers send arbitrary bytes; Postgres rejects NULs and surrogates."""
     if isinstance(value, str):
         value = value.replace("\x00", "\ufffd")
         return value.encode("utf-8", "replace").decode("utf-8")
@@ -68,7 +69,6 @@ def network(asn_db, ip):
 
 
 def prepare(conn, asn_db):
-    """Add the network columns if missing, and fill them in for older events."""
     conn.execute("ALTER TABLE events ADD COLUMN IF NOT EXISTS asn bigint, "
                  "ADD COLUMN IF NOT EXISTS as_org text")
     filled = 0
@@ -84,6 +84,18 @@ def prepare(conn, asn_db):
     conn.commit()
     if filled:
         print(f"added networks to older events from {filled} IPs", flush=True)
+
+
+def allow_website(conn):
+    if not WEBSITE_PASSWORD:
+        return
+    exists = conn.execute("SELECT 1 FROM pg_roles WHERE rolname = 'foxglove'").fetchone()
+    conn.execute(sql.SQL("{} ROLE foxglove LOGIN PASSWORD {}").format(
+        sql.SQL("ALTER" if exists else "CREATE"), sql.Literal(WEBSITE_PASSWORD)))
+    conn.execute("ALTER ROLE foxglove SET statement_timeout = '15s'")
+    conn.execute("GRANT SELECT (id, ts, eventid, session, src_ip, username, password, input, "
+                 "country_code, country, lat, lon, asn, as_org) ON events TO foxglove")
+    conn.commit()
 
 
 def to_row(line, geo, asn_db):
@@ -102,12 +114,6 @@ def to_row(line, geo, asn_db):
 
 
 def read_file(conn, path, geo, asn_db):
-    """Load one batch of new, complete lines. Returns how many were read.
-
-    Position is tracked by inode, so it survives Cowrie's daily rename, and is
-    saved in the same transaction as the events, so a crash can't duplicate or
-    lose any.
-    """
     with path.open("rb") as f:
         stat = os.fstat(f.fileno())
         saved = conn.execute(
@@ -155,9 +161,9 @@ def run_once(conn, geo, asn_db):
             inodes.append(path.stat().st_ino)
             total += read_file(conn, path, geo, asn_db)
         except FileNotFoundError:
-            # renamed mid-scan; picked up next time
+            # renamed mid-scan, picked up next time
             continue
-    # forget deleted files, since the system can reuse their inodes.
+    # forget deleted files, since the system can reuse their inodes
     if inodes:
         conn.execute("DELETE FROM log_positions WHERE NOT inode = ANY(%s)", (inodes,))
         conn.commit()
@@ -184,6 +190,7 @@ def main():
             with psycopg.connect() as conn:
                 print("connected to database", flush=True)
                 prepare(conn, asn_db)
+                allow_website(conn)
                 while True:
                     if run_once(conn, geo, asn_db) == 0:
                         time.sleep(POLL_SECONDS)

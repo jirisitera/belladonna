@@ -1,0 +1,87 @@
+@import "tailwindcss";
+@theme static {
+  --font-sans: var(--font-space-grotesk);
+  --breakpoint-md: 47.5rem;
+  --color-background: #080808;
+  --color-surface: #0e1011;
+  --color-accent: #a9ccee;
+  --color-accent-hover: #c8dff5;
+  --color-warm: #d6c8ac;
+  --color-foreground: #ffffff;
+  --color-foreground-soft: #f0e5ec;
+  --color-foreground-dim: #c5bdc2;
+  --color-foreground-muted: #aba3a8;
+  --animate-slide-in: slide-in 400ms cubic-bezier(0.2, 0, 0, 1) both;
+  @keyframes slide-in {
+    from {
+      opacity: 0;
+      transform: translateY(1rem);
+    }
+  }
+}
+@utility focus-ring {
+  &:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 4px;
+  }
+}
+@utility link {
+  @apply focus-ring text-accent decoration-accent/40 hover:text-accent-hover underline underline-offset-4 focus-visible:rounded;
+}
+@utility panel {
+  border: 1px solid --alpha(white / 20%);
+  border-radius: 1.5rem;
+  background-color: --alpha(var(--color-surface) / 78%);
+  backdrop-filter: blur(16px);
+}
+@utility zoom-button {
+  @apply panel focus-ring;
+  pointer-events: auto;
+  cursor: pointer;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 9999px;
+  line-height: 1;
+  color: var(--color-foreground-dim);
+  &:hover {
+    color: var(--color-foreground);
+  }
+  &[aria-disabled="true"] {
+    cursor: default;
+    color: --alpha(var(--color-foreground-dim) / 35%);
+  }
+}
+@utility rank {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.3rem 0.625rem;
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 1px auto 1px 0;
+    z-index: -1;
+    width: var(--share);
+    border-radius: 0 4px 4px 0;
+    background-color: --alpha(var(--color-accent) / 18%);
+  }
+}
+@utility hour {
+  display: flex;
+  flex: 1;
+  align-items: flex-end;
+  height: 100%;
+  &::before {
+    content: "";
+    width: 100%;
+    height: max(var(--share), 1px);
+    border-radius: 4px 4px 0 0;
+    background-color: --alpha(var(--color-accent) / 70%);
+  }
+  &:hover::before,
+  &:focus-visible::before {
+    background-color: var(--color-accent-hover);
+  }
+}

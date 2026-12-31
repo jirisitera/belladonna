@@ -1,0 +1,60 @@
+<section class="pt-12 max-md:pt-8">
+  <div class="relative text-center">
+    <h1 class="text-[clamp(2.25rem,8vw,5.5rem)] leading-[1.02] font-bold tracking-[-0.055em]">Like moths to a flame.</h1>
+    <p class="mx-auto mt-5 max-w-2xl text-xl text-balance text-foreground-soft max-md:mt-4 max-md:text-base">
+      This is a live look at an SSH honeypot. In the last 24 hours, it got{" "}
+      <strong class="font-semibold text-foreground tabular-nums" data-total="connections">
+        0
+      </strong>{" "}
+      connections from{" "}
+      <strong class="font-semibold text-foreground tabular-nums" data-total="countries">
+        0
+      </strong>{" "}
+      countries.
+    </p>
+  </div>
+  <div class="pointer-events-none relative mt-2">
+    <div id="stage" class="relative h-[min(46rem,85svh)] max-lg:h-[min(34rem,105vw)]">
+      <div
+        id="zoom"
+        role="group"
+        aria-label="Zoom of the globe"
+        class="absolute inset-x-0 bottom-0 flex justify-center gap-2 max-lg:bottom-3"
+        hidden
+      >
+        <button id="zoom-out" type="button" aria-label="Zoom out" title="Zoom out (Ctrl + scroll)" class="zoom-button">
+          -
+        </button>
+        <button id="zoom-in" type="button" aria-label="Zoom in" title="Zoom in (Ctrl + scroll)" class="zoom-button">
+          +
+        </button>
+      </div>
+    </div>
+    <p id="globe-error" class="absolute inset-x-0 top-1/4 text-center text-foreground-muted" hidden>
+      A browser with WebGL 2 is required to view this element.
+    </p>
+    <div class="grid grid-cols-2 gap-4 max-md:grid-cols-1 lg:absolute lg:inset-x-0 lg:bottom-6 lg:flex lg:items-end lg:justify-between">
+      <div class="panel p-5 pointer-events-auto lg:w-72">
+        <div class="mb-2 flex items-center justify-between">
+          <h2 class="font-semibold tracking-tight">Latest activity</h2>
+          <span
+            id="status"
+            role="status"
+            class="flex items-center gap-2 text-sm text-foreground-muted before:size-2 before:rounded-full before:bg-foreground-muted data-[state=live]:before:bg-warm"
+          >
+            Loading
+          </span>
+        </div>
+        <ol id="feed" class="h-76 overflow-hidden text-sm"></ol>
+      </div>
+      <div class="panel p-5 pointer-events-auto lg:w-72">
+        <h2 class="mb-2 font-semibold tracking-tight">Top countries</h2>
+        <ol id="countries" class="h-76 space-y-0.5 overflow-hidden text-sm"></ol>
+      </div>
+    </div>
+  </div>
+  <ul class="relative mt-4 flex flex-wrap justify-center gap-x-6 gap-y-1 text-sm text-foreground-dim">
+    <li class="flex items-center gap-2 before:h-0.5 before:w-5 before:bg-warm">Live attacks</li>
+    <li class="flex items-center gap-2 before:h-0.5 before:w-5 before:bg-accent">Replay of the last 24 hours</li>
+  </ul>
+</section>

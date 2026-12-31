@@ -1,5 +1,9 @@
+.astro/
+.idea/
 .env
 bait/
 data/
+dist/
 etc/
 geoip/
+node_modules/

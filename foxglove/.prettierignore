@@ -1,0 +1,7 @@
+.astro/
+.env
+.idea/
+dist/
+node_modules/
+pnpm-lock.yaml
+src/assets/countries.json

@@ -53,6 +53,7 @@ services:
       PGUSER: honeypot
       PGDATABASE: honeypot
       PGPASSWORD: ${DB_PASSWORD:?set in .env}
+      FOXGLOVE_DB_PASSWORD: ${FOXGLOVE_DB_PASSWORD:?set in .env}
     restart: unless-stopped
     volumes:
       - ./data/log/cowrie:/logs:ro
@@ -89,33 +90,47 @@ services:
     mem_limit: 512m
     ports:
       - 127.0.0.1:3000:3000
-  herbal:
-    container_name: herbal
-    build: ./herbal
-    image: herbal
+  foxglove:
+    container_name: foxglove
+    build: ./foxglove
+    image: foxglove
     pull_policy: build
     depends_on:
       nightshade:
         condition: service_healthy
     environment:
       PGHOST: nightshade
-      PGUSER: grafana
+      PGUSER: foxglove
       PGDATABASE: honeypot
-      PGPASSWORD: ${GRAFANA_DB_PASSWORD:?set in .env}
-      DISCORD_WEBHOOK_URL: ${DISCORD_WEBHOOK_URL:?set in .env}
-      DASHBOARD_URL: http://localhost:3000
-      MIN_SEVERITY: Low
-      SUMMARY_MINUTES: 60
+      PGPASSWORD: ${FOXGLOVE_DB_PASSWORD:?set in .env}
     restart: unless-stopped
     networks:
       - nightshade
-      - herbal
-    mem_limit: 128m
+      - foxglove
+    mem_limit: 256m
     cap_drop:
       - ALL
     security_opt:
       - no-new-privileges:true
     init: true
+    read_only: true
+  ivy:
+    container_name: ivy
+    image: cloudflare/cloudflared
+    command: tunnel --no-autoupdate run
+    depends_on:
+      - foxglove
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?set in .env}
+    restart: unless-stopped
+    networks:
+      - foxglove
+      - ivy
+    mem_limit: 128m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     read_only: true
 networks:
   belladonna:
@@ -128,5 +143,8 @@ networks:
     internal: true
   sundew:
     name: sundew
-  herbal:
-    name: herbal
+  foxglove:
+    name: foxglove
+    internal: true
+  ivy:
+    name: ivy
